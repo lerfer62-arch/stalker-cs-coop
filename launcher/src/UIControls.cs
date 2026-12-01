@@ -1157,7 +1157,7 @@ namespace ClearSkyCoop.Launcher
 
             using (SolidBrush subBrush = new SolidBrush(Theme.TextMuted))
             {
-                g.DrawString("TACTICAL SQUAD UPLINK", Theme.FontMonoSmall, subBrush, badgeX + 110, 12);
+                // TACTICAL SQUAD UPLINK removed
             }
 
             using (Pen borderPen = new Pen(Theme.Border, 1f))

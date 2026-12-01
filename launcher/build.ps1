@@ -52,7 +52,8 @@ $cscArgs = @(
     "-r:System.Windows.Forms.dll",
     "-r:System.Drawing.dll",
     "-r:System.IO.Compression.dll",
-    "-r:System.IO.Compression.FileSystem.dll"
+    "-r:System.IO.Compression.FileSystem.dll",
+    "-r:C:\opencode\DiscordRPC.dll"
 ) + $sources
 
 & $csc @cscArgs

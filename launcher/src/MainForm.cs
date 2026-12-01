@@ -15,12 +15,14 @@ namespace ClearSkyCoop.Launcher
         private LobbyBeaconService _beaconService;
         private string _gamePath;
         private string _localIp = "127.0.0.1";
+        private const string AppVersion = "1.0.0";
 
         // Custom Titlebar
         private TitleBarControl _titleBar;
 
         // Navigation Sidebar
         private Panel _sidebar;
+        private ModernButton _btnNavHome;
         private ModernButton _btnNavLobby;
         private ModernButton _btnNavHost;
         private ModernButton _btnNavSettings;
@@ -35,6 +37,11 @@ namespace ClearSkyCoop.Launcher
         private StatusPillBadge _lblNetworkBadge;
         private StatusPillBadge _lblModBadge;
 
+        private Panel _pageHome;
+        private PictureBox _pbScreenshot;
+        private Timer _screenshotTimer;
+        private List<Image> _screenshots = new List<Image>();
+        private int _screenshotIndex = 0;
         private Panel _pageLobby;
         private Panel _pageHost;
         private Panel _pageSettings;
@@ -75,6 +82,10 @@ namespace ClearSkyCoop.Launcher
         private ModernButton _btnOpenLogsFolder;
         private ModernButton _btnFirewall;
         private ModernButton _btnRedetect;
+        private ModernTextBox _tbDownloadUrl;
+        private ModernTextBox _tbGitHubRepo;
+        private ModernButton _btnDownload;
+        private ProgressBar _pbDownload;
 
         // Page 4: Diagnostics Controls
         private ModernButton _btnGenerateDiag;
@@ -82,6 +93,8 @@ namespace ClearSkyCoop.Launcher
         private Label _lblDiagStatus;
         private Label _lblDiagTelemetry;
         private LauncherConfig _config;
+        private string _currentLanguage = "ENG";
+        private ComboBox _cbLanguage;
         private Timer _saveDebounceTimer;
 
         public MainForm()
@@ -156,13 +169,14 @@ namespace ClearSkyCoop.Launcher
                 BackColor = Theme.BgDarkest
             };
 
+            BuildHomePage();
             BuildLobbyPage();
             BuildHostPage();
             BuildSettingsPage();
             BuildDiagnosticsPage();
 
-            _pages = new Panel[] { _pageLobby, _pageHost, _pageSettings, _pageDiag };
-            _navButtons = new ModernButton[] { _btnNavLobby, _btnNavHost, _btnNavSettings, _btnNavDiag };
+            _pages = new Panel[] { _pageHome, _pageLobby, _pageHost, _pageSettings, _pageDiag };
+            _navButtons = new ModernButton[] { _btnNavHome, _btnNavLobby, _btnNavHost, _btnNavSettings, _btnNavDiag };
 
             foreach (Panel p in _pages)
             {
@@ -213,7 +227,7 @@ namespace ClearSkyCoop.Launcher
 
             Label lblFaction = new Label
             {
-                Text = "CLEAR SKY",
+                Text = L10n.Get("CLEAR_SKY"),
                 Font = Theme.FontAppTitle,
                 ForeColor = Theme.TextPrimary,
                 BackColor = Theme.BgSidebar,
@@ -223,7 +237,7 @@ namespace ClearSkyCoop.Launcher
             };
             Label lblSub = new Label
             {
-                Text = "TACTICAL PDA // CO-OP",
+                Text = L10n.Get("TACTICAL_PDA"),
                 Font = Theme.FontMonoSmall,
                 ForeColor = Theme.AccentCyan,
                 BackColor = Theme.BgSidebar,
@@ -308,7 +322,7 @@ namespace ClearSkyCoop.Launcher
 
             Label lblCopyHint = new Label
             {
-                Text = "Click IP to copy",
+                Text = L10n.Get("COPY_IP"),
                 Font = new Font("Segoe UI", 7.25f, FontStyle.Regular),
                 ForeColor = Theme.TextMuted,
                 BackColor = Color.FromArgb(12, 16, 24),
@@ -328,16 +342,19 @@ namespace ClearSkyCoop.Launcher
                 Padding = new Padding(10, 12, 10, 10)
             };
 
-            _btnNavLobby = CreateNavButton("Lobby & Radar", IconType.Radar, "01", 0);
-            _btnNavHost = CreateNavButton("Host Campaign", IconType.Signal, "02", 1);
-            _btnNavSettings = CreateNavButton("Mod & Config", IconType.Gear, "03", 2);
-            _btnNavDiag = CreateNavButton("Diagnostics", IconType.Wrench, "04", 3);
+            _btnNavHome = CreateNavButton("Home", IconType.None, "00", 0);
+            _btnNavLobby = CreateNavButton("Lobby & Radar", IconType.Radar, "01", 1);
+            _btnNavHost = CreateNavButton("Host Campaign", IconType.Signal, "02", 2);
+            _btnNavSettings = CreateNavButton("Mod & Config", IconType.Gear, "03", 3);
+            _btnNavDiag = CreateNavButton("Diagnostics", IconType.Wrench, "04", 4);
 
-            _btnNavLobby.Top = 14;
-            _btnNavHost.Top = 62;
-            _btnNavSettings.Top = 110;
-            _btnNavDiag.Top = 158;
+            _btnNavHome.Top = 14;
+            _btnNavLobby.Top = 62;
+            _btnNavHost.Top = 110;
+            _btnNavSettings.Top = 158;
+            _btnNavDiag.Top = 206;
 
+            navContainer.Controls.Add(_btnNavHome);
             navContainer.Controls.Add(_btnNavLobby);
             navContainer.Controls.Add(_btnNavHost);
             navContainer.Controls.Add(_btnNavSettings);
@@ -380,7 +397,7 @@ namespace ClearSkyCoop.Launcher
 
             _lblPageTitle = new Label
             {
-                Text = "LOBBY & SIGNAL RADAR",
+                Text = L10n.Get("LOBBY"),
                 Font = Theme.FontTitle,
                 ForeColor = Theme.TextPrimary,
                 BackColor = Theme.BgDarkest,
@@ -401,7 +418,7 @@ namespace ClearSkyCoop.Launcher
 
             _lblNetworkBadge = new StatusPillBadge
             {
-                Text = "LAN BEACON: 27015",
+                Text = L10n.Get("LAN_BEACON"),
                 AccentColor = Theme.AccentGreen,
                 FillColor = Color.FromArgb(14, 40, 32),
                 Margin = new Padding(0, 5, 8, 0)
@@ -409,7 +426,7 @@ namespace ClearSkyCoop.Launcher
 
             _lblModBadge = new StatusPillBadge
             {
-                Text = "CHECKING MOD...",
+                Text = L10n.Get("CHECKING_MOD"),
                 AccentColor = Theme.AccentAmber,
                 FillColor = Color.FromArgb(42, 34, 16),
                 Margin = new Padding(0, 5, 0, 0)
@@ -436,13 +453,100 @@ namespace ClearSkyCoop.Launcher
 
             switch (index)
             {
-                case 0: _lblPageTitle.Text = "LOBBY & SIGNAL RADAR"; break;
-                case 1: _lblPageTitle.Text = "HOST CO-OP CAMPAIGN"; break;
-                case 2: _lblPageTitle.Text = "MOD & SYSTEM CONFIG"; break;
-                case 3: _lblPageTitle.Text = "DIAGNOSTICS & TELEMETRY"; break;
+                case 0: _lblPageTitle.Text = L10n.Get("HOME"); break;
+                case 1: _lblPageTitle.Text = L10n.Get("LOBBY"); break;
+                case 2: _lblPageTitle.Text = L10n.Get("HOST"); break;
+                case 3: _lblPageTitle.Text = L10n.Get("SETTINGS"); break;
+                case 4: _lblPageTitle.Text = L10n.Get("DIAG"); break;
             }
 
             if (index == 3) UpdateDiagnosticsTelemetry();
+        }
+
+        private void BuildHomePage()
+        {
+            _pageHome = new Panel { Dock = DockStyle.Fill, BackColor = Theme.BgDarkest, Visible = false };
+
+            Label lblTitle = new Label
+            {
+                Text = "S.T.A.L.K.E.R.: CLEAR SKY CO-OP",
+                Font = Theme.FontTitle,
+                ForeColor = Theme.AccentCyan,
+                BackColor = Theme.BgDarkest,
+                Dock = DockStyle.Top,
+                Height = 40
+            };
+
+            Label lblDesc = new Label
+            {
+                Text = "Cooperative multiplayer campaign for 2-4 players.",
+                Font = Theme.FontRegular,
+                ForeColor = Theme.TextSecondary,
+                BackColor = Theme.BgDarkest,
+                Dock = DockStyle.Top,
+                Height = 30
+            };
+
+            // Screenshot carousel
+            _pbScreenshot = new PictureBox
+            {
+                Dock = DockStyle.Fill,
+                SizeMode = PictureBoxSizeMode.Zoom,
+                BackColor = Theme.BgCard
+            };
+
+            try
+            {
+                string shotDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "screenshots");
+                if (!Directory.Exists(shotDir))
+                    shotDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "screenshots");
+                if (Directory.Exists(shotDir))
+                {
+                    foreach (string f in Directory.GetFiles(shotDir, "*.jpg"))
+                        try { _screenshots.Add(Image.FromFile(f)); } catch { }
+                    foreach (string f in Directory.GetFiles(shotDir, "*.png"))
+                        try { _screenshots.Add(Image.FromFile(f)); } catch { }
+                }
+            }
+            catch { }
+
+            if (_screenshots.Count > 0)
+            {
+                _pbScreenshot.Image = _screenshots[0];
+                _screenshotTimer = new Timer { Interval = 4000 };
+                _screenshotTimer.Tick += (s, e) =>
+                {
+                    if (_screenshots.Count == 0) return;
+                    _screenshotIndex = (_screenshotIndex + 1) % _screenshots.Count;
+                    _pbScreenshot.Image = _screenshots[_screenshotIndex];
+                };
+                _screenshotTimer.Start();
+            }
+
+            ModernButton btnPlay = new ModernButton
+            {
+                Text = L10n.Get("PLAY"),
+                Icon = IconType.Play,
+                Width = 150,
+                Height = 40,
+                Anchor = AnchorStyles.Bottom | AnchorStyles.Right,
+                Location = new Point(10, 10),
+                Variant = ButtonVariant.PrimaryCyan
+            };
+            btnPlay.Click += BtnPlay_Click;
+
+            _pageHome.Controls.Add(_pbScreenshot);
+            _pageHome.Controls.Add(lblTitle);
+            _pageHome.Controls.Add(lblDesc);
+            _pageHome.Controls.Add(btnPlay);
+            btnPlay.BringToFront();
+        }
+
+        private void BtnPlay_Click(object sender, EventArgs e)
+        {
+            DialogResult result = MessageBox.Show("Host a new game? (Yes = Host, No = Join)", "Play", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+            if (result == DialogResult.Yes) SwitchPage(2);
+            else if (result == DialogResult.No) SwitchPage(1);
         }
 
         private void BuildLobbyPage()
@@ -600,7 +704,7 @@ namespace ClearSkyCoop.Launcher
 
             Label lblNick = new Label
             {
-                Text = "Callsign:",
+                Text = L10n.Get("CALLSIGN"),
                 Font = Theme.FontRegularBold,
                 ForeColor = Theme.TextSecondary,
                 BackColor = Theme.BgCard,
@@ -625,7 +729,7 @@ namespace ClearSkyCoop.Launcher
 
             _btnRefreshLobby = new ModernButton
             {
-                Text = "Scan",
+                Text = L10n.Get("SCAN"),
                 Icon = IconType.Refresh,
                 Width = 90,
                 Height = 34,
@@ -636,7 +740,7 @@ namespace ClearSkyCoop.Launcher
 
             _btnJoinSelected = new ModernButton
             {
-                Text = "JOIN SESSION",
+                Text = L10n.Get("JOIN_SESSION"),
                 Icon = IconType.Play,
                 Width = 158,
                 Height = 34,
@@ -689,7 +793,7 @@ namespace ClearSkyCoop.Launcher
 
             Label lblIp = new Label
             {
-                Text = "IP:",
+                Text = L10n.Get("IP"),
                 Font = Theme.FontRegularBold,
                 ForeColor = Theme.TextSecondary,
                 BackColor = Theme.BgCard,
@@ -701,7 +805,7 @@ namespace ClearSkyCoop.Launcher
 
             Label lblPort = new Label
             {
-                Text = "Port:",
+                Text = L10n.Get("PORT"),
                 Font = Theme.FontRegularBold,
                 ForeColor = Theme.TextSecondary,
                 BackColor = Theme.BgCard,
@@ -728,7 +832,7 @@ namespace ClearSkyCoop.Launcher
 
             _btnDirectConnect = new ModernButton
             {
-                Text = "Connect Direct",
+                Text = L10n.Get("CONNECT_DIRECT"),
                 Icon = IconType.Bolt,
                 Width = 148,
                 Height = 32,
@@ -739,7 +843,7 @@ namespace ClearSkyCoop.Launcher
 
             _btnQuickRecent = new ModernButton
             {
-                Text = "Last",
+                Text = L10n.Get("LAST"),
                 Width = 175,
                 Height = 32,
                 Margin = new Padding(10, 0, 0, 0),
@@ -844,7 +948,7 @@ namespace ClearSkyCoop.Launcher
             table.Controls.Add(CreateFieldLabel("LAN Broadcast:"), 0, 3);
             _cbHostBroadcast = new TacticalToggle
             {
-                Text = "Advertise squad beacon on LAN (UDP 27015)",
+                Text = L10n.Get("ADVERTISE_BEACON"),
                 Checked = true,
                 Width = 360,
                 AccentColor = Theme.AccentGreen
@@ -855,7 +959,7 @@ namespace ClearSkyCoop.Launcher
             table.Controls.Add(CreateFieldLabel("Intro Sequence:"), 0, 4);
             _cbHostSkipIntro = new TacticalToggle
             {
-                Text = "Skip opening cutscene on start (-nogameintro)",
+                Text = L10n.Get("SKIP_INTRO"),
                 Checked = false,
                 Width = 360,
                 AccentColor = Theme.AccentCyan
@@ -872,7 +976,7 @@ namespace ClearSkyCoop.Launcher
 
             _btnStartHost = new ModernButton
             {
-                Text = "START CO-OP LOBBY",
+                Text = L10n.Get("START_LOBBY"),
                 Icon = IconType.Play,
                 Width = 230,
                 Height = 42,
@@ -883,7 +987,7 @@ namespace ClearSkyCoop.Launcher
 
             ModernButton btnHostFirewall = new ModernButton
             {
-                Text = "Firewall Setup",
+                Text = L10n.Get("FIREWALL"),
                 Icon = IconType.Shield,
                 Width = 165,
                 Height = 42,
@@ -916,7 +1020,7 @@ namespace ClearSkyCoop.Launcher
 
             _lblHostLiveStatus = new Label
             {
-                Text = "Standby. Press 'START CO-OP LOBBY' to boot Clear Sky into the in-game lobby.",
+                Text = L10n.Get("STANDBY"),
                 Font = Theme.FontRegular,
                 ForeColor = Theme.TextSecondary,
                 BackColor = Theme.BgCard,
@@ -940,7 +1044,7 @@ namespace ClearSkyCoop.Launcher
 
             _btnCopyHostIp = new ModernButton
             {
-                Text = "Copy IP",
+                Text = L10n.Get("COPY_IP_BTN"),
                 Icon = IconType.Copy,
                 Width = 112,
                 Height = 32,
@@ -968,14 +1072,14 @@ namespace ClearSkyCoop.Launcher
             {
                 string addr = string.Format("{0}:{1}", _localIp, _nudHostPort.Value);
                 Clipboard.SetText(addr);
-                _btnCopyHostIp.Text = "Copied!";
+                _btnCopyHostIp.Text = L10n.Get("COPIED");
                 Timer t = new Timer { Interval = 1000 };
                 t.Tick += (s, e) =>
                 {
                     t.Stop();
                     t.Dispose();
                     if (_btnCopyHostIp != null && !_btnCopyHostIp.IsDisposed)
-                        _btnCopyHostIp.Text = "Copy IP";
+                        _btnCopyHostIp.Text = L10n.Get("COPY_IP_BTN");
                 };
                 t.Start();
             }
@@ -1009,15 +1113,15 @@ namespace ClearSkyCoop.Launcher
             {
                 Dock = DockStyle.Top,
                 Height = 232,
-                Title = "Game Installation & OpenXRay x64 Deployment",
-                Subtitle = "Locate S.T.A.L.K.E.R.: Clear Sky 1.5.10 (fsgame.ltx) and deploy co-op binaries",
+                Title = L10n.Get("DEPLOY_TITLE"),
+                Subtitle = L10n.Get("DEPLOY_SUB"),
                 HeaderTag = "DEPLOY",
                 TopAccentColor = Theme.AccentCyan
             };
 
             Label lblPath = new Label
             {
-                Text = "Game Root Directory (contains fsgame.ltx):",
+                Text = L10n.Get("GAME_ROOT"),
                 Font = Theme.FontRegularBold,
                 ForeColor = Theme.TextSecondary,
                 BackColor = Theme.BgCard,
@@ -1036,13 +1140,38 @@ namespace ClearSkyCoop.Launcher
             _tbGamePath.TextChanged += (s, e) =>
             {
                 UpdateModStatus();
+            // Check for updates
+            CheckForUpdates();
+            // Auto-deploy if game found but mod not installed
+            try
+            {
+                string gamePath = ModDeployer.NormalizeGamePath(_tbGamePath != null ? _tbGamePath.Text : "");
+                if (!string.IsNullOrEmpty(gamePath) && Directory.Exists(gamePath) && !ModDeployer.IsModInstalled(gamePath))
+                {
+                    DialogResult dr = MessageBox.Show("Game detected. Install co-op mod now?", "Auto-Deploy", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                    if (dr == DialogResult.Yes)
+                    {
+                        string err;
+                        if (ModDeployer.DeployMod(gamePath, out err))
+                        {
+                            MessageBox.Show("Co-op mod installed successfully!", "Deploy", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                            UpdateModStatus();
+                        }
+                        else
+                        {
+                            MessageBox.Show("Deploy failed: " + err, "Deploy Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        }
+                    }
+                }
+            }
+            catch { }
                 ScheduleAutoSave();
             };
             _tbGamePath.Leave += (s, e) => SaveConfig();
 
             _btnBrowse = new ModernButton
             {
-                Text = "Browse...",
+                Text = L10n.Get("BROWSE"),
                 Width = 96,
                 Height = 34,
                 Location = new Point(464, 94),
@@ -1052,7 +1181,7 @@ namespace ClearSkyCoop.Launcher
 
             _btnRedetect = new ModernButton
             {
-                Text = "Auto-Detect",
+                Text = L10n.Get("AUTO_DETECT"),
                 Icon = IconType.Refresh,
                 Width = 132,
                 Height = 34,
@@ -1063,7 +1192,7 @@ namespace ClearSkyCoop.Launcher
 
             _lblSettingsModStatus = new Label
             {
-                Text = "Checking status...",
+                Text = L10n.Get("CHECKING_STATUS"),
                 Font = Theme.FontRegularBold,
                 ForeColor = Theme.AccentAmber,
                 BackColor = Theme.BgCard,
@@ -1074,7 +1203,7 @@ namespace ClearSkyCoop.Launcher
 
             _btnDeployMod = new ModernButton
             {
-                Text = "DEPLOY MOD FILES",
+                Text = L10n.Get("DEPLOY_BTN"),
                 Icon = IconType.Gear,
                 Width = 250,
                 Height = 40,
@@ -1108,7 +1237,7 @@ namespace ClearSkyCoop.Launcher
 
             _cbGlobalSkipIntro = new TacticalToggle
             {
-                Text = "Skip introductory storyline cutscenes & videos (-nogameintro)",
+                Text = L10n.Get("SKIP_CUTSCENES"),
                 Checked = false,
                 Width = 520,
                 Location = new Point(16, 74),
@@ -1118,7 +1247,7 @@ namespace ClearSkyCoop.Launcher
 
             _btnOpenGameFolder = new ModernButton
             {
-                Text = "Open Game Folder",
+                Text = L10n.Get("OPEN_GAME_FOLDER"),
                 Icon = IconType.Folder,
                 Width = 180,
                 Height = 36,
@@ -1129,7 +1258,7 @@ namespace ClearSkyCoop.Launcher
 
             _btnOpenLogsFolder = new ModernButton
             {
-                Text = "Open Logs & Saves",
+                Text = L10n.Get("OPEN_LOGS"),
                 Icon = IconType.Folder,
                 Width = 180,
                 Height = 36,
@@ -1140,7 +1269,7 @@ namespace ClearSkyCoop.Launcher
 
             _btnFirewall = new ModernButton
             {
-                Text = "Firewall Setup (1-Click)",
+                Text = L10n.Get("FIREWALL_1CLICK"),
                 Icon = IconType.Shield,
                 Width = 210,
                 Height = 36,
@@ -1156,6 +1285,143 @@ namespace ClearSkyCoop.Launcher
 
             _pageSettings.Controls.Add(prefCard);
             _pageSettings.Controls.Add(spacer);
+            // Language selector
+            ModernCard langCard = new ModernCard
+            {
+                Dock = DockStyle.Top,
+                Height = 120,
+                Title = L10n.Get("LANG"),
+                Subtitle = L10n.Get("LANG_SUB"),
+                HeaderTag = "LANG",
+                TopAccentColor = Theme.AccentCyan
+            };
+
+            Label lblLang = new Label
+            {
+                Text = L10n.Get("INTERFACE_LANG"),
+                Font = Theme.FontRegularBold,
+                ForeColor = Theme.TextSecondary,
+                BackColor = Theme.BgCard,
+                UseMnemonic = false,
+                Location = new Point(16, 70),
+                AutoSize = true
+            };
+
+            _cbLanguage = new ComboBox
+            {
+                Location = new Point(16, 94),
+                Width = 200,
+                Height = 30,
+                DropDownStyle = ComboBoxStyle.DropDownList
+            };
+            _cbLanguage.Items.AddRange(new object[] { "English", "Русский", "Українська" });
+            string[] langs = { "ENG", "RU", "UA" };
+            int idx = Array.IndexOf(langs, _currentLanguage);
+            _cbLanguage.SelectedIndex = idx >= 0 ? idx : 0;
+            _cbLanguage.SelectedIndexChanged += (s, e) =>
+            {
+                string[] langs = { "ENG", "RU", "UA" };
+                _currentLanguage = langs[_cbLanguage.SelectedIndex];
+                L10n.SetLanguage(_currentLanguage);
+                SaveConfig();
+                ApplyLanguage();
+            };
+
+            langCard.Controls.Add(lblLang);
+            langCard.Controls.Add(_cbLanguage);
+            _pageSettings.Controls.Add(langCard);
+
+            // GitHub repo card
+            ModernCard repoCard = new ModernCard
+            {
+                Dock = DockStyle.Top,
+                Height = 120,
+                Title = "GitHub Repository",
+                Subtitle = "Repository for updates and client downloads",
+                HeaderTag = "REPO",
+                TopAccentColor = Theme.AccentCyan
+            };
+
+            Label lblRepo = new Label
+            {
+                Text = "Repository (owner/name):",
+                Font = Theme.FontRegularBold,
+                ForeColor = Theme.TextSecondary,
+                BackColor = Theme.BgCard,
+                UseMnemonic = false,
+                Location = new Point(16, 70),
+                AutoSize = true
+            };
+
+            _tbGitHubRepo = new ModernTextBox
+            {
+                Location = new Point(16, 94),
+                Width = 438,
+                Height = 34,
+                UseMonospace = true,
+                Text = "IlyasZiganshn/stalker-clear-sky-coop"
+            };
+            _tbGitHubRepo.Leave += (s, e) => SaveConfig();
+
+            repoCard.Controls.Add(lblRepo);
+            repoCard.Controls.Add(_tbGitHubRepo);
+            _pageSettings.Controls.Add(repoCard);
+
+            // Download card
+            ModernCard downloadCard = new ModernCard
+            {
+                Dock = DockStyle.Top,
+                Height = 160,
+                Title = "Download Co-op Client",
+                Subtitle = "Download latest co-op binaries from GitHub and deploy automatically",
+                HeaderTag = "DOWNLOAD",
+                TopAccentColor = Theme.AccentGreen
+            };
+
+            Label lblUrl = new Label
+            {
+                Text = "Download URL (zip with binaries):",
+                Font = Theme.FontRegularBold,
+                ForeColor = Theme.TextSecondary,
+                BackColor = Theme.BgCard,
+                UseMnemonic = false,
+                Location = new Point(16, 70),
+                AutoSize = true
+            };
+
+            _tbDownloadUrl = new ModernTextBox
+            {
+                Location = new Point(16, 94),
+                Width = 438,
+                Height = 34,
+                UseMonospace = true,
+                Text = "https://github.com/IlyasZiganshn/stalker-clear-sky-coop/releases/latest/download/coop-client.zip"
+            };
+
+            _btnDownload = new ModernButton
+            {
+                Text = "DOWNLOAD & DEPLOY",
+                Icon = IconType.Refresh,
+                Width = 160,
+                Height = 34,
+                Location = new Point(464, 94),
+                Variant = ButtonVariant.PrimaryCyan
+            };
+            _btnDownload.Click += (s, e) => DownloadAndDeploy();
+
+            _pbDownload = new ProgressBar
+            {
+                Location = new Point(16, 136),
+                Width = 630,
+                Height = 18,
+                Visible = false
+            };
+
+            downloadCard.Controls.Add(lblUrl);
+            downloadCard.Controls.Add(_tbDownloadUrl);
+            downloadCard.Controls.Add(_btnDownload);
+            downloadCard.Controls.Add(_pbDownload);
+            _pageSettings.Controls.Add(downloadCard);
             _pageSettings.Controls.Add(pathCard);
             pathCard.SendToBack();
             spacer.SendToBack();
@@ -1212,7 +1478,7 @@ namespace ClearSkyCoop.Launcher
 
             _lblDiagTelemetry = new Label
             {
-                Text = "Reading system telemetry...",
+                Text = L10n.Get("READING_TELEMETRY"),
                 Font = Theme.FontMonoSmall,
                 ForeColor = Theme.TextSecondary,
                 BackColor = Theme.BgInput,
@@ -1224,7 +1490,7 @@ namespace ClearSkyCoop.Launcher
 
             _btnGenerateDiag = new ModernButton
             {
-                Text = "GENERATE DIAGNOSTIC ZIP",
+                Text = L10n.Get("GENERATE_DIAG"),
                 Icon = IconType.Wrench,
                 Width = 250,
                 Height = 40,
@@ -1236,7 +1502,7 @@ namespace ClearSkyCoop.Launcher
 
             _btnOpenDiagFolder = new ModernButton
             {
-                Text = "Open Folder",
+                Text = L10n.Get("OPEN_FOLDER"),
                 Icon = IconType.Folder,
                 Width = 170,
                 Height = 40,
@@ -1252,7 +1518,7 @@ namespace ClearSkyCoop.Launcher
 
             _lblDiagStatus = new Label
             {
-                Text = "Status: Ready to generate diagnostic archive.",
+                Text = L10n.Get("DIAG_READY"),
                 Font = Theme.FontMonoSmall,
                 ForeColor = Theme.TextSecondary,
                 BackColor = Theme.BgCard,
@@ -1293,10 +1559,24 @@ namespace ClearSkyCoop.Launcher
 
         private void InitializeLogic()
         {
+            // Auto-detect game on startup
+            try
+            {
+                string detected = GameLocator.DetectGamePath();
+                if (!string.IsNullOrEmpty(detected) && (_config == null || string.IsNullOrEmpty(_config.GamePath)))
+                {
+                    if (_tbGamePath != null) _tbGamePath.Text = detected;
+                }
+            }
+            catch { }
             _localIp = NetworkHelper.GetLocalIpAddress();
             _lblSidebarIp.Text = "LAN: " + _localIp;
 
             _config = LauncherConfig.Load();
+            _currentLanguage = string.IsNullOrEmpty(_config.Language) ? "ENG" : _config.Language;
+            L10n.SetLanguage(_currentLanguage);
+            if (_tbGitHubRepo != null && !string.IsNullOrEmpty(_config.GitHubRepo))
+                _tbGitHubRepo.Text = _config.GitHubRepo;
             if (!string.IsNullOrEmpty(_config.PlayerName))
             {
                 _tbPlayerName.Text = _config.PlayerName;
@@ -1345,7 +1625,7 @@ namespace ClearSkyCoop.Launcher
                 }
                 else
                 {
-                    _lblSettingsModStatus.Text = "Game not automatically detected. Please browse for game folder.";
+                    _lblSettingsModStatus.Text = L10n.Get("GAME_NOT_DETECTED");
                     _lblSettingsModStatus.ForeColor = Theme.AccentAmber;
                 }
             }
@@ -1359,12 +1639,154 @@ namespace ClearSkyCoop.Launcher
             _beaconService.StartListener();
         }
 
+        private void ApplyLanguage()
+        {
+            // Update nav buttons
+            if (_btnNavHome != null) _btnNavHome.Text = L10n.Get("HOME");
+            if (_btnNavLobby != null) _btnNavLobby.Text = L10n.Get("LOBBY");
+            if (_btnNavHost != null) _btnNavHost.Text = L10n.Get("HOST");
+            if (_btnNavSettings != null) _btnNavSettings.Text = L10n.Get("SETTINGS");
+            if (_btnNavDiag != null) _btnNavDiag.Text = L10n.Get("DIAG");
+        }
+
+        private void DownloadAndDeploy()
+        {
+            string url = _tbDownloadUrl.Text.Trim();
+            if (string.IsNullOrEmpty(url))
+            {
+                MessageBox.Show("Please enter a download URL.", "Download", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            string gamePath = ModDeployer.NormalizeGamePath(_tbGamePath.Text);
+            if (string.IsNullOrEmpty(gamePath))
+            {
+                MessageBox.Show("Please select game folder first.", "Download", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            _btnDownload.Enabled = false;
+            _pbDownload.Visible = true;
+            _pbDownload.Value = 0;
+
+            try
+            {
+                string tempZip = Path.Combine(Path.GetTempPath(), "coop-client.zip");
+                using (System.Net.WebClient wc = new System.Net.WebClient())
+                {
+                    wc.DownloadProgressChanged += (s, e) =>
+                    {
+                        _pbDownload.Value = e.ProgressPercentage;
+                    };
+                    wc.DownloadFileCompleted += (s, e) =>
+                    {
+                        _pbDownload.Visible = false;
+                        _btnDownload.Enabled = true;
+                        if (e.Error != null)
+                        {
+                            MessageBox.Show("Download failed: " + e.Error.Message, "Download Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                            return;
+                        }
+                        // Extract and deploy
+                        try
+                        {
+                            string extractDir = Path.Combine(Path.GetTempPath(), "coop-extract");
+                            if (Directory.Exists(extractDir)) Directory.Delete(extractDir, true);
+                            Directory.CreateDirectory(extractDir);
+                            System.IO.Compression.ZipFile.ExtractToDirectory(tempZip, extractDir);
+
+                            // Find source bin
+                            string srcBin = extractDir;
+                            if (!File.Exists(Path.Combine(srcBin, "xrEngine.exe")))
+                            {
+                                // search subdirs
+                                foreach (string d in Directory.GetDirectories(extractDir, "*", SearchOption.AllDirectories))
+                                {
+                                    if (File.Exists(Path.Combine(d, "xrEngine.exe")))
+                                    {
+                                        srcBin = d;
+                                        break;
+                                    }
+                                }
+                            }
+
+                            // Copy binaries
+                            string targetBin = Path.Combine(gamePath, "bin", "x64");
+                            if (!Directory.Exists(Path.Combine(gamePath, "bin"))) targetBin = gamePath;
+                            ModDeployer.SafeCopyDirectory(srcBin, targetBin);
+
+                            // Copy gamedata if present
+                            string srcGamedata = Path.Combine(extractDir, "gamedata");
+                            if (Directory.Exists(srcGamedata))
+                                ModDeployer.SafeCopyDirectory(srcGamedata, Path.Combine(gamePath, "gamedata"));
+
+                            MessageBox.Show("Download and deploy completed successfully!", "Download", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                            UpdateModStatus();
+                        }
+                        catch (Exception ex)
+                        {
+                            MessageBox.Show("Deploy failed: " + ex.Message, "Deploy Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        }
+                    };
+                    wc.DownloadFileAsync(new Uri(url), tempZip);
+                }
+            }
+            catch (Exception ex)
+            {
+                _pbDownload.Visible = false;
+                _btnDownload.Enabled = true;
+                MessageBox.Show("Download failed: " + ex.Message, "Download Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void CheckForUpdates()
+        {
+            try
+            {
+                using (System.Net.WebClient wc = new System.Net.WebClient())
+                {
+                    wc.Headers.Add("User-Agent", "ClearSkyCoopLauncher");
+                    string repo = string.IsNullOrEmpty(_config.GitHubRepo) ? "IlyasZiganshn/stalker-clear-sky-coop" : _config.GitHubRepo;
+                    string json = wc.DownloadString("https://api.github.com/repos/" + repo + "/releases/latest");
+                    // Simple parse for tag_name
+                    int idx = json.IndexOf("\"tag_name\"");
+                    if (idx >= 0)
+                    {
+                        int start = json.IndexOf("\"", idx + 10) + 1;
+                        int end = json.IndexOf("\"", start);
+                        string latestTag = json.Substring(start, end - start).TrimStart('v', 'V');
+                        if (!string.IsNullOrEmpty(latestTag) && latestTag != AppVersion)
+                        {
+                            DialogResult dr = MessageBox.Show("New version available: " + latestTag + "\nDownload and update?", "Update Available", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+                            if (dr == DialogResult.Yes)
+                            {
+                                // Find download url
+                                int urlIdx = json.IndexOf("\"browser_download_url\"");
+                                if (urlIdx >= 0)
+                                {
+                                    int urlStart = json.IndexOf("\"", urlIdx + 22) + 1;
+                                    int urlEnd = json.IndexOf("\"", urlStart);
+                                    string downloadUrl = json.Substring(urlStart, urlEnd - urlStart);
+                                    if (!string.IsNullOrEmpty(downloadUrl))
+                                    {
+                                        _tbDownloadUrl.Text = downloadUrl;
+                                        DownloadAndDeploy();
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
+        }
+
         private void UpdateModStatus()
         {
             string norm = ModDeployer.NormalizeGamePath(_tbGamePath.Text);
             if (string.IsNullOrEmpty(norm))
             {
-                _lblSettingsModStatus.Text = "No game folder selected.";
+                _lblSettingsModStatus.Text = L10n.Get("NO_GAME_FOLDER");
                 _lblSettingsModStatus.ForeColor = Theme.AccentRed;
                 _lblModBadge.Text = "NO GAME PATH";
                 _lblModBadge.AccentColor = Theme.AccentRed;
@@ -1497,8 +1919,8 @@ namespace ClearSkyCoop.Launcher
 
             if (_btnRefreshLobby != null)
             {
-                string originalText = "Scan";
-                _btnRefreshLobby.Text = "Synced";
+                string originalText = L10n.Get("SCAN");
+                _btnRefreshLobby.Text = L10n.Get("SYNCED");
                 Timer t = new Timer { Interval = 750 };
                 t.Tick += (s, e) =>
                 {
@@ -1702,7 +2124,7 @@ namespace ClearSkyCoop.Launcher
         {
             try
             {
-                _lblDiagStatus.Text = "Status: Collecting diagnostics (logs, dumps, saves)...";
+                _lblDiagStatus.Text = L10n.Get("READING_DIAG");
                 _lblDiagStatus.ForeColor = Theme.AccentAmber;
                 Application.DoEvents();
 
@@ -1868,7 +2290,7 @@ namespace ClearSkyCoop.Launcher
             }
             catch (Exception ex)
             {
-                _lblDiagStatus.Text = "Status: Error collecting diagnostics: " + ex.Message;
+                _lblDiagStatus.Text = L10n.Get("DIAG_ERROR") + ex.Message;
                 _lblDiagStatus.ForeColor = Theme.AccentRed;
             }
         }
@@ -1903,6 +2325,8 @@ namespace ClearSkyCoop.Launcher
                 if (_cbHostBroadcast != null) _config.HostBroadcast = _cbHostBroadcast.Checked;
                 if (_cbHostSkipIntro != null) _config.HostSkipIntro = _cbHostSkipIntro.Checked;
                 if (_cbGlobalSkipIntro != null) _config.GlobalSkipIntro = _cbGlobalSkipIntro.Checked;
+                _config.Language = _currentLanguage;
+                if (_tbGitHubRepo != null) _config.GitHubRepo = _tbGitHubRepo.Text.Trim();
                 _config.Save();
             }
             catch { }
@@ -1960,7 +2384,7 @@ namespace ClearSkyCoop.Launcher
             catch (Exception ex)
             {
                 MessageBox.Show("Could not configure firewall (requires Administrator elevation):\n" + ex.Message,
-                    "Firewall Setup", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    L10n.Get("FIREWALL"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
 

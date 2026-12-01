@@ -49,6 +49,8 @@ namespace ClearSkyCoop.Launcher
                 }
 
                 string exe = Path.Combine(gamePath, @"bin\x64\xrEngine.exe");
+                if (!File.Exists(exe)) exe = Path.Combine(gamePath, "xrEngine.exe");
+                if (!File.Exists(exe)) exe = Path.Combine(gamePath, "xrEngine.exe");
                 if (!File.Exists(exe))
                 {
                     error = "xrEngine.exe not found at:\n" + exe + "\n\nPlease deploy mod files under the Settings tab.";
@@ -58,7 +60,7 @@ namespace ClearSkyCoop.Launcher
                 ProcessStartInfo psi = new ProcessStartInfo
                 {
                     FileName = exe,
-                    Arguments = BuildHostArgs(port, skipIntro),
+                    Arguments = BuildHostArgs(port, skipIntro) + " -fsltx " + (File.Exists(Path.Combine(gamePath, "fsgame.ltx")) ? "fsgame.ltx" : "fsgame_cs.ltx"),
                     WorkingDirectory = gamePath,
                     UseShellExecute = false,
                     CreateNoWindow = false
@@ -92,6 +94,8 @@ namespace ClearSkyCoop.Launcher
                 }
 
                 string exe = Path.Combine(gamePath, @"bin\x64\xrEngine.exe");
+                if (!File.Exists(exe)) exe = Path.Combine(gamePath, "xrEngine.exe");
+                if (!File.Exists(exe)) exe = Path.Combine(gamePath, "xrEngine.exe");
                 if (!File.Exists(exe))
                 {
                     error = "xrEngine.exe not found at:\n" + exe + "\n\nPlease deploy mod files under the Settings tab.";
@@ -101,7 +105,7 @@ namespace ClearSkyCoop.Launcher
                 ProcessStartInfo psi = new ProcessStartInfo
                 {
                     FileName = exe,
-                    Arguments = BuildJoinArgs(hostIp, port, playerName, skipIntro),
+                    Arguments = BuildJoinArgs(hostIp, port, playerName, skipIntro) + " -fsltx " + (File.Exists(Path.Combine(gamePath, "fsgame.ltx")) ? "fsgame.ltx" : "fsgame_cs.ltx"),
                     WorkingDirectory = gamePath,
                     UseShellExecute = false,
                     CreateNoWindow = false

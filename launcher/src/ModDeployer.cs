@@ -27,7 +27,7 @@ namespace ClearSkyCoop.Launcher
                 if (Directory.Exists(path))
                 {
                     // Check if fsgame.ltx is in this directory
-                    if (File.Exists(Path.Combine(path, "fsgame.ltx")))
+                    if (File.Exists(Path.Combine(path, "fsgame.ltx")) || File.Exists(Path.Combine(path, "fsgame_cs.ltx")))
                     {
                         return Path.GetFullPath(path);
                     }
@@ -38,14 +38,14 @@ namespace ClearSkyCoop.Launcher
                         path.EndsWith(@"\bin\x86", StringComparison.OrdinalIgnoreCase))
                     {
                         DirectoryInfo parent = Directory.GetParent(path);
-                        if (parent != null && File.Exists(Path.Combine(parent.FullName, "fsgame.ltx")))
+                        if (parent != null && (File.Exists(Path.Combine(parent.FullName, "fsgame.ltx")) || File.Exists(Path.Combine(parent.FullName, "fsgame_cs.ltx"))))
                         {
                             return parent.FullName;
                         }
                         if (parent != null)
                         {
                             DirectoryInfo grandParent = parent.Parent;
-                            if (grandParent != null && File.Exists(Path.Combine(grandParent.FullName, "fsgame.ltx")))
+                            if (grandParent != null && (File.Exists(Path.Combine(grandParent.FullName, "fsgame.ltx")) || File.Exists(Path.Combine(grandParent.FullName, "fsgame_cs.ltx"))))
                             {
                                 return grandParent.FullName;
                             }
@@ -54,7 +54,7 @@ namespace ClearSkyCoop.Launcher
 
                     // If user selected any subfolder where parent has fsgame.ltx
                     DirectoryInfo p = Directory.GetParent(path);
-                    if (p != null && File.Exists(Path.Combine(p.FullName, "fsgame.ltx")))
+                    if (p != null && (File.Exists(Path.Combine(p.FullName, "fsgame.ltx")) || File.Exists(Path.Combine(p.FullName, "fsgame_cs.ltx"))))
                     {
                         return p.FullName;
                     }
@@ -73,9 +73,13 @@ namespace ClearSkyCoop.Launcher
             if (string.IsNullOrEmpty(normPath) || !Directory.Exists(normPath)) return false;
 
             string engineExe = Path.Combine(normPath, @"bin\x64\xrEngine.exe");
+            if (!File.Exists(engineExe)) engineExe = Path.Combine(normPath, "xrEngine.exe");
             string netServerDll = Path.Combine(normPath, @"bin\x64\xrNetServer.dll");
+            if (!File.Exists(netServerDll)) netServerDll = Path.Combine(normPath, "xrNetServer.dll");
             string gameDll = Path.Combine(normPath, @"bin\x64\xrGame.dll");
+            if (!File.Exists(gameDll)) gameDll = Path.Combine(normPath, "xrGame.dll");
             string fsgame = Path.Combine(normPath, "fsgame.ltx");
+                if (!File.Exists(fsgame)) fsgame = Path.Combine(normPath, "fsgame_cs.ltx");
 
             return File.Exists(engineExe) && File.Exists(netServerDll) && File.Exists(gameDll) && File.Exists(fsgame);
         }
@@ -306,6 +310,7 @@ namespace ClearSkyCoop.Launcher
                 }
 
                 string fsgame = Path.Combine(normPath, "fsgame.ltx");
+                if (!File.Exists(fsgame)) fsgame = Path.Combine(normPath, "fsgame_cs.ltx");
                 if (!File.Exists(fsgame))
                 {
                     error = "Selected directory does not appear to be S.T.A.L.K.E.R.: Clear Sky.\n'fsgame.ltx' was not found in:\n" + normPath;
@@ -334,6 +339,7 @@ namespace ClearSkyCoop.Launcher
 
                 // 1. Copy x64 binaries into <gamePath>\bin\x64
                 string targetBin = Path.Combine(normPath, @"bin\x64");
+                if (!Directory.Exists(Path.Combine(normPath, "bin")) && File.Exists(Path.Combine(normPath, "fsgame_cs.ltx"))) targetBin = normPath;
                 SafeCopyDirectory(sourceBin, targetBin);
 
                 // 2. Deploy gamedata scripts if available
