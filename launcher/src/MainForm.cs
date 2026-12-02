@@ -16,6 +16,8 @@ namespace ClearSkyCoop.Launcher
         private string _gamePath;
         private string _localIp = "127.0.0.1";
         private const string AppVersion = "1.0.0";
+        private string _latestReleaseTag = "";
+        private bool _startupCheckDone;
 
         // Custom Titlebar
         private TitleBarControl _titleBar;
@@ -105,6 +107,12 @@ namespace ClearSkyCoop.Launcher
                            ControlStyles.ResizeRedraw, true);
 
             InitializeForm();
+
+            // Load config and language before building the UI so every label uses the saved language
+            _config = LauncherConfig.Load();
+            _currentLanguage = string.IsNullOrEmpty(_config.Language) ? "ENG" : _config.Language;
+            L10n.SetLanguage(_currentLanguage);
+
             InitializeComponents();
             InitializeLogic();
         }
@@ -127,6 +135,7 @@ namespace ClearSkyCoop.Launcher
                     RefreshLobbyServers();
                 }
             };
+            this.FormClosed += (s, e) => DiscordPresence.Shutdown();
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -459,6 +468,8 @@ namespace ClearSkyCoop.Launcher
                 case 3: _lblPageTitle.Text = L10n.Get("SETTINGS"); break;
                 case 4: _lblPageTitle.Text = L10n.Get("DIAG"); break;
             }
+
+            DiscordPresence.SetTab(_lblPageTitle.Text);
 
             if (index == 3) UpdateDiagnosticsTelemetry();
         }
@@ -1140,31 +1151,6 @@ namespace ClearSkyCoop.Launcher
             _tbGamePath.TextChanged += (s, e) =>
             {
                 UpdateModStatus();
-            // Check for updates
-            CheckForUpdates();
-            // Auto-deploy if game found but mod not installed
-            try
-            {
-                string gamePath = ModDeployer.NormalizeGamePath(_tbGamePath != null ? _tbGamePath.Text : "");
-                if (!string.IsNullOrEmpty(gamePath) && Directory.Exists(gamePath) && !ModDeployer.IsModInstalled(gamePath))
-                {
-                    DialogResult dr = MessageBox.Show("Game detected. Install co-op mod now?", "Auto-Deploy", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-                    if (dr == DialogResult.Yes)
-                    {
-                        string err;
-                        if (ModDeployer.DeployMod(gamePath, out err))
-                        {
-                            MessageBox.Show("Co-op mod installed successfully!", "Deploy", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                            UpdateModStatus();
-                        }
-                        else
-                        {
-                            MessageBox.Show("Deploy failed: " + err, "Deploy Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                        }
-                    }
-                }
-            }
-            catch { }
                 ScheduleAutoSave();
             };
             _tbGamePath.Leave += (s, e) => SaveConfig();
@@ -1324,7 +1310,7 @@ namespace ClearSkyCoop.Launcher
                 _currentLanguage = langs[_cbLanguage.SelectedIndex];
                 L10n.SetLanguage(_currentLanguage);
                 SaveConfig();
-                ApplyLanguage();
+                Application.Restart();
             };
 
             langCard.Controls.Add(lblLang);
@@ -1359,7 +1345,7 @@ namespace ClearSkyCoop.Launcher
                 Width = 438,
                 Height = 34,
                 UseMonospace = true,
-                Text = "IlyasZiganshn/stalker-clear-sky-coop"
+                Text = "lerfer62-arch/stalker-cs-coop"
             };
             _tbGitHubRepo.Leave += (s, e) => SaveConfig();
 
@@ -1395,7 +1381,7 @@ namespace ClearSkyCoop.Launcher
                 Width = 438,
                 Height = 34,
                 UseMonospace = true,
-                Text = "https://github.com/IlyasZiganshn/stalker-clear-sky-coop/releases/latest/download/coop-client.zip"
+                Text = "https://github.com/lerfer62-arch/stalker-cs-coop/releases/latest/download/coop-client.zip"
             };
 
             _btnDownload = new ModernButton
@@ -1559,22 +1545,9 @@ namespace ClearSkyCoop.Launcher
 
         private void InitializeLogic()
         {
-            // Auto-detect game on startup
-            try
-            {
-                string detected = GameLocator.DetectGamePath();
-                if (!string.IsNullOrEmpty(detected) && (_config == null || string.IsNullOrEmpty(_config.GamePath)))
-                {
-                    if (_tbGamePath != null) _tbGamePath.Text = detected;
-                }
-            }
-            catch { }
             _localIp = NetworkHelper.GetLocalIpAddress();
             _lblSidebarIp.Text = "LAN: " + _localIp;
 
-            _config = LauncherConfig.Load();
-            _currentLanguage = string.IsNullOrEmpty(_config.Language) ? "ENG" : _config.Language;
-            L10n.SetLanguage(_currentLanguage);
             if (_tbGitHubRepo != null && !string.IsNullOrEmpty(_config.GitHubRepo))
                 _tbGitHubRepo.Text = _config.GitHubRepo;
             if (!string.IsNullOrEmpty(_config.PlayerName))
@@ -1637,6 +1610,14 @@ namespace ClearSkyCoop.Launcher
             _beaconService.OnServerUpdated += OnLobbyServerUpdated;
             _beaconService.OnServerRemoved += OnLobbyServerRemoved;
             _beaconService.StartListener();
+
+            DiscordPresence.Initialize();
+            DiscordPresence.SetTab(_lblPageTitle.Text);
+
+            this.Shown += (s, e) =>
+            {
+                try { BeginInvoke(new Action(StartupCheck)); } catch { }
+            };
         }
 
         private void ApplyLanguage()
@@ -1649,6 +1630,86 @@ namespace ClearSkyCoop.Launcher
             if (_btnNavDiag != null) _btnNavDiag.Text = L10n.Get("DIAG");
         }
 
+        private void StartupCheck()
+        {
+            if (_startupCheckDone) return;
+            _startupCheckDone = true;
+
+            try
+            {
+                string gamePath = ModDeployer.NormalizeGamePath(_tbGamePath.Text);
+                if (string.IsNullOrEmpty(gamePath) || !Directory.Exists(gamePath))
+                {
+                    string detected = GameLocator.DetectGamePath();
+                    if (!string.IsNullOrEmpty(detected))
+                    {
+                        _tbGamePath.Text = detected;
+                        _gamePath = detected;
+                        UpdateModStatus();
+                        SaveConfig();
+                        gamePath = ModDeployer.NormalizeGamePath(detected);
+                    }
+                }
+
+                if (string.IsNullOrEmpty(gamePath) || !Directory.Exists(gamePath))
+                {
+                    ShowGameNotFoundHelp();
+                    return;
+                }
+
+                if (!ModDeployer.IsModInstalled(gamePath))
+                {
+                    DialogResult dr = MessageBox.Show(
+                        "S.T.A.L.K.E.R.: Clear Sky found:\n" + gamePath +
+                        "\n\nThe co-op client is not installed yet.\nDownload and install it now? (~65 MB)",
+                        "Co-op Setup", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+
+                    if (dr == DialogResult.Yes)
+                    {
+                        DownloadAndDeploy();
+                        return;
+                    }
+                }
+
+                CheckForUpdates();
+            }
+            catch { }
+        }
+
+        private void ShowGameNotFoundHelp()
+        {
+            DialogResult dr = MessageBox.Show(
+                "S.T.A.L.K.E.R.: Clear Sky was not found on this PC.\n\n" +
+                "1. Install the game first (Steam or GOG).\n" +
+                "2. The co-op client contains only the engine and scripts, not the game itself.\n\n" +
+                "Yes - open the Steam page\n" +
+                "No - select the game folder manually\n" +
+                "Cancel - later",
+                "Game Not Found", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning);
+
+            if (dr == DialogResult.Yes)
+            {
+                try { Process.Start("https://store.steampowered.com/app/20510/"); } catch { }
+            }
+            else if (dr == DialogResult.No)
+            {
+                BrowseGamePath();
+            }
+        }
+
+        private static string ExtractJsonField(string json, string key)
+        {
+            int idx = json.IndexOf("\"" + key + "\"", StringComparison.Ordinal);
+            if (idx < 0) return null;
+            int colon = json.IndexOf(':', idx + key.Length + 2);
+            if (colon < 0) return null;
+            int start = json.IndexOf('"', colon + 1);
+            if (start < 0) return null;
+            int end = json.IndexOf('"', start + 1);
+            if (end < 0) return null;
+            return json.Substring(start + 1, end - start - 1);
+        }
+
         private void DownloadAndDeploy()
         {
             string url = _tbDownloadUrl.Text.Trim();
@@ -1659,9 +1720,9 @@ namespace ClearSkyCoop.Launcher
             }
 
             string gamePath = ModDeployer.NormalizeGamePath(_tbGamePath.Text);
-            if (string.IsNullOrEmpty(gamePath))
+            if (string.IsNullOrEmpty(gamePath) || !Directory.Exists(gamePath))
             {
-                MessageBox.Show("Please select game folder first.", "Download", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show("Please select a valid game folder first.", "Download", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 
@@ -1674,6 +1735,7 @@ namespace ClearSkyCoop.Launcher
                 string tempZip = Path.Combine(Path.GetTempPath(), "coop-client.zip");
                 using (System.Net.WebClient wc = new System.Net.WebClient())
                 {
+                    wc.Headers.Add("User-Agent", "ClearSkyCoopLauncher");
                     wc.DownloadProgressChanged += (s, e) =>
                     {
                         _pbDownload.Value = e.ProgressPercentage;
@@ -1687,7 +1749,6 @@ namespace ClearSkyCoop.Launcher
                             MessageBox.Show("Download failed: " + e.Error.Message, "Download Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
                             return;
                         }
-                        // Extract and deploy
                         try
                         {
                             string extractDir = Path.Combine(Path.GetTempPath(), "coop-extract");
@@ -1695,11 +1756,10 @@ namespace ClearSkyCoop.Launcher
                             Directory.CreateDirectory(extractDir);
                             System.IO.Compression.ZipFile.ExtractToDirectory(tempZip, extractDir);
 
-                            // Find source bin
+                            // Find the engine folder inside the archive
                             string srcBin = extractDir;
                             if (!File.Exists(Path.Combine(srcBin, "xrEngine.exe")))
                             {
-                                // search subdirs
                                 foreach (string d in Directory.GetDirectories(extractDir, "*", SearchOption.AllDirectories))
                                 {
                                     if (File.Exists(Path.Combine(d, "xrEngine.exe")))
@@ -1709,18 +1769,33 @@ namespace ClearSkyCoop.Launcher
                                     }
                                 }
                             }
+                            if (!File.Exists(Path.Combine(srcBin, "xrEngine.exe")))
+                                throw new Exception("xrEngine.exe was not found in the downloaded archive.");
 
-                            // Copy binaries
-                            string targetBin = Path.Combine(gamePath, "bin", "x64");
-                            if (!Directory.Exists(Path.Combine(gamePath, "bin"))) targetBin = gamePath;
-                            ModDeployer.SafeCopyDirectory(srcBin, targetBin);
+                            // Copy engine files and DLLs (skip gamedata here)
+                            string targetBin = ModDeployer.GetTargetBinDir(gamePath);
+                            ModDeployer.CopyEngineFiles(srcBin, targetBin);
 
                             // Copy gamedata if present
                             string srcGamedata = Path.Combine(extractDir, "gamedata");
+                            if (!Directory.Exists(srcGamedata))
+                            {
+                                DirectoryInfo parent = Directory.GetParent(srcBin);
+                                if (parent != null) srcGamedata = Path.Combine(parent.FullName, "gamedata");
+                            }
                             if (Directory.Exists(srcGamedata))
                                 ModDeployer.SafeCopyDirectory(srcGamedata, Path.Combine(gamePath, "gamedata"));
 
-                            MessageBox.Show("Download and deploy completed successfully!", "Download", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                            // Configure fsgame.ltx and appdata folders
+                            string cfgError;
+                            if (!ModDeployer.ConfigureGameFiles(gamePath, out cfgError))
+                                throw new Exception(cfgError);
+
+                            _config.ClientVersion = string.IsNullOrEmpty(_latestReleaseTag) ? AppVersion : _latestReleaseTag;
+                            SaveConfig();
+
+                            MessageBox.Show("Co-op client downloaded and installed successfully!\n\nGame folder:\n" + gamePath,
+                                "Co-op Setup", MessageBoxButtons.OK, MessageBoxIcon.Information);
                             UpdateModStatus();
                         }
                         catch (Exception ex)
@@ -1741,44 +1816,69 @@ namespace ClearSkyCoop.Launcher
 
         private void CheckForUpdates()
         {
-            try
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate(object state)
             {
-                using (System.Net.WebClient wc = new System.Net.WebClient())
+                string latestTag = null;
+                string downloadUrl = null;
+
+                try
                 {
-                    wc.Headers.Add("User-Agent", "ClearSkyCoopLauncher");
-                    string repo = string.IsNullOrEmpty(_config.GitHubRepo) ? "IlyasZiganshn/stalker-clear-sky-coop" : _config.GitHubRepo;
-                    string json = wc.DownloadString("https://api.github.com/repos/" + repo + "/releases/latest");
-                    // Simple parse for tag_name
-                    int idx = json.IndexOf("\"tag_name\"");
-                    if (idx >= 0)
+                    using (System.Net.WebClient wc = new System.Net.WebClient())
                     {
-                        int start = json.IndexOf("\"", idx + 10) + 1;
-                        int end = json.IndexOf("\"", start);
-                        string latestTag = json.Substring(start, end - start).TrimStart('v', 'V');
-                        if (!string.IsNullOrEmpty(latestTag) && latestTag != AppVersion)
+                        wc.Headers.Add("User-Agent", "ClearSkyCoopLauncher");
+                        string repo = string.IsNullOrEmpty(_config.GitHubRepo) ? "lerfer62-arch/stalker-cs-coop" : _config.GitHubRepo;
+                        string json = wc.DownloadString("https://api.github.com/repos/" + repo + "/releases/latest");
+
+                        latestTag = ExtractJsonField(json, "tag_name");
+                        if (string.IsNullOrEmpty(latestTag)) return;
+
+                        // Prefer the browser_download_url that belongs to coop-client.zip
+                        int assetIdx = json.IndexOf("\"coop-client.zip\"", StringComparison.Ordinal);
+                        if (assetIdx >= 0)
                         {
-                            DialogResult dr = MessageBox.Show("New version available: " + latestTag + "\nDownload and update?", "Update Available", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
-                            if (dr == DialogResult.Yes)
+                            int urlIdx = json.IndexOf("\"browser_download_url\"", assetIdx, StringComparison.Ordinal);
+                            if (urlIdx >= 0)
                             {
-                                // Find download url
-                                int urlIdx = json.IndexOf("\"browser_download_url\"");
-                                if (urlIdx >= 0)
-                                {
-                                    int urlStart = json.IndexOf("\"", urlIdx + 22) + 1;
-                                    int urlEnd = json.IndexOf("\"", urlStart);
-                                    string downloadUrl = json.Substring(urlStart, urlEnd - urlStart);
-                                    if (!string.IsNullOrEmpty(downloadUrl))
-                                    {
-                                        _tbDownloadUrl.Text = downloadUrl;
-                                        DownloadAndDeploy();
-                                    }
-                                }
+                                int colon = json.IndexOf(':', urlIdx + 22);
+                                int start = colon >= 0 ? json.IndexOf('"', colon + 1) : -1;
+                                int end = start >= 0 ? json.IndexOf('"', start + 1) : -1;
+                                if (end > start) downloadUrl = json.Substring(start + 1, end - start - 1);
                             }
                         }
+
+                        if (string.IsNullOrEmpty(downloadUrl))
+                            downloadUrl = "https://github.com/" + repo + "/releases/download/" + latestTag + "/coop-client.zip";
                     }
                 }
-            }
-            catch { }
+                catch { return; }
+
+                try
+                {
+                    BeginInvoke(new Action(delegate
+                    {
+                        try
+                        {
+                            string installed = string.IsNullOrEmpty(_config.ClientVersion) ? AppVersion : _config.ClientVersion;
+                            string latest = latestTag.TrimStart('v', 'V');
+                            if (string.Equals(latest, installed, StringComparison.OrdinalIgnoreCase)) return;
+
+                            DialogResult dr = MessageBox.Show(
+                                "A new co-op client version is available.\n\n" +
+                                "Installed: " + installed + "\n" +
+                                "Available: " + latest + "\n\n" +
+                                "Download and update now?",
+                                "Client Update", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+                            if (dr != DialogResult.Yes) return;
+
+                            _latestReleaseTag = latest;
+                            _tbDownloadUrl.Text = downloadUrl;
+                            DownloadAndDeploy();
+                        }
+                        catch { }
+                    }));
+                }
+                catch { }
+            });
         }
 
         private void UpdateModStatus()

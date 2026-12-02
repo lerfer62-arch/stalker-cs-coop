@@ -43,6 +43,7 @@ namespace ClearSkyCoop.Launcher
         public List<string> RecentServers { get; set; }
         public string Language { get; set; }
         public string GitHubRepo { get; set; }
+        public string ClientVersion { get; set; }
 
         public LauncherConfig()
         {
@@ -58,7 +59,8 @@ namespace ClearSkyCoop.Launcher
             GlobalSkipIntro = false;
             RecentServers = new List<string>();
             Language = "ENG";
-            GitHubRepo = "IlyasZiganshn/stalker-clear-sky-coop";
+            GitHubRepo = "lerfer62-arch/stalker-cs-coop";
+            ClientVersion = "";
         }
 
         public static LauncherConfig Load()
@@ -92,6 +94,7 @@ namespace ClearSkyCoop.Launcher
                         case "globalskipintro": config.GlobalSkipIntro = (val.ToLowerInvariant() == "true" || val == "1"); break;
                         case "language": config.Language = val; break;
                         case "githubrepo": config.GitHubRepo = val; break;
+                        case "clientversion": config.ClientVersion = val; break;
                         case "recentservers":
                             if (!string.IsNullOrEmpty(val))
                             {
@@ -130,7 +133,8 @@ namespace ClearSkyCoop.Launcher
                     "GlobalSkipIntro=" + (GlobalSkipIntro ? "1" : "0"),
                     "RecentServers=" + string.Join(",", RecentServers.ToArray()),
                     "Language=" + Language,
-                    "GitHubRepo=" + GitHubRepo
+                    "GitHubRepo=" + GitHubRepo,
+                    "ClientVersion=" + ClientVersion
                 };
                 File.WriteAllLines(ConfigPath, lines);
             }

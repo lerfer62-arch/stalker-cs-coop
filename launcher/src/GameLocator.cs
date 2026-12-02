@@ -14,8 +14,8 @@ namespace ClearSkyCoop.Launcher
             @"E:\Games\S.T.A.L.K.E.R. Clear Sky",
             @"C:\Program Files (x86)\Steam\steamapps\common\STALKER Clear Sky",
             @"D:\Steam\steamapps\common\STALKER Clear Sky",
-            @"D:\SteamLibrary\steamapps\common\STALKER Clear Sky - EE",
             @"D:\SteamLibrary\steamapps\common\STALKER Clear Sky",
+            @"D:\SteamLibrary\steamapps\common\STALKER Clear Sky - EE",
             @"E:\SteamLibrary\steamapps\common\STALKER Clear Sky",
             @"C:\GOG Games\S.T.A.L.K.E.R. Clear Sky",
             @"D:\GOG Games\S.T.A.L.K.E.R. Clear Sky"
@@ -41,10 +41,10 @@ namespace ClearSkyCoop.Launcher
             string steamPath = ReadRegistry(@"SOFTWARE\Valve\Steam", "SteamPath", RegistryHive.CurrentUser);
             if (!string.IsNullOrEmpty(steamPath))
             {
-                string candidate = Path.Combine(steamPath, @"steamapps\common\STALKER Clear Sky - EE");
-                    if (IsValidGameDirectory(candidate)) return ModDeployer.NormalizeGamePath(candidate);
+                string candidate = Path.Combine(steamPath, @"steamapps\common\STALKER Clear Sky");
+                if (IsValidGameDirectory(candidate)) return ModDeployer.NormalizeGamePath(candidate);
 
-                    candidate = Path.Combine(steamPath, @"steamapps\common\STALKER Clear Sky");
+                candidate = Path.Combine(steamPath, @"steamapps\common\STALKER Clear Sky - EE");
                 if (IsValidGameDirectory(candidate)) return ModDeployer.NormalizeGamePath(candidate);
 
                 // Read libraryfolders.vdf

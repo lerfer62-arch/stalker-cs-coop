@@ -13,7 +13,7 @@ Cooperative multiplayer campaign framework (2–4 players) for **S.T.A.L.K.E.R.:
 | `coopnet/` | Standalone C++20 reliable/unreliable UDP transport, framing, handshake, delta snapshots, RTT measurement, movement prediction, and actor interpolation. |
 | `engine/` | Reproducible patch queue (`engine/patches/*.patch` + `engine/patches/files/`) applied over pinned OpenXRay commit (`engine/upstream.txt`). |
 | `gamedata/scripts/` | Lua co-op gameplay layer: story task sync (`coop_tasks.script`), dialog gating (`coop_dialogs.script`), story cutscene sync (`coop_cutscenes.script`), and in-game Ready/Skin lobby (`coop_lobby.script`). |
-| `launcher/` | C# WinForms launcher (`ClearSkyCoopLauncher.exe`) with 4 tactical views (`Lobby & Radar`, `Host Campaign`, `Mod & Config`, `Diagnostics`), LAN beacon discovery, mod deployment, and diagnostics bundle export. |
+| `launcher/` | Standalone C# WinForms launcher (`ClearSkyCoopLauncher.exe`) with 5 tactical views (`Home`, `Lobby & Radar`, `Host Campaign`, `Mod & Config`, `Diagnostics`), EN/RU/UA localization, Discord Rich Presence, LAN beacon discovery, auto-update, client download/deployment, and diagnostics bundle export. |
 | `tools/` & `scripts/` | Network relay simulator (`net_sim`), standalone echo/snapshot/movement test binaries, release packager, and 2-player live test harnesses. |
 
 ### Key Implemented Gameplay Features
@@ -38,12 +38,18 @@ Cooperative multiplayer campaign framework (2–4 players) for **S.T.A.L.K.E.R.:
 
 ## Installation & Playing (Players)
 
-1. Download or extract the packaged co-op release (or build from source using the steps below).
-2. Run **`ClearSkyCoopLauncher.exe`**.
-3. Open **Mod & Config**: confirm the path to your S.T.A.L.K.E.R.: Clear Sky installation and deploy the co-op binaries & `gamedata/scripts/`.
-4. **Host**: Go to **Host Campaign**, set player name, server name, and UDP port (`27016`), and click **Start Host**.
-5. **Client**: Go to **Lobby & Radar**, select a discovered LAN host (or enter Host IP/port directly), and click **Join**.
-6. Inside the **In-Game Lobby**, each player chooses a skin and clicks **`Ready`**. Once everyone is ready, the Host clicks **`Continue`** or **`New Game`**.
+**Only the launcher needs to be sent to friends.** The co-op client (OpenXRay x64 binaries + `gamedata/scripts/`) is downloaded automatically from the [Releases](https://github.com/lerfer62-arch/stalker-cs-coop/releases) page.
+
+1. Install **S.T.A.L.K.E.R.: Clear Sky 1.5.10** from Steam or GOG. The co-op client does not include the base game.
+2. Download **`ClearSkyCoopLauncher.exe`** from [Releases](https://github.com/lerfer62-arch/stalker-cs-coop/releases/latest) and send it to your friend - it is a single file (Discord RPC libraries are embedded).
+3. Run the launcher. It auto-detects the game and offers to download and install the co-op client (~65 MB).
+4. If auto-detection fails, open **Mod & Config**, select the game folder manually, and use **Download & Deploy**.
+5. **Host**: go to **Host Campaign**, set player name, server name, and UDP port (`27016`), and click **Start Host**.
+6. **Client**: go to **Lobby & Radar**, select a discovered LAN host (or enter the host IP/port manually), and click **Join**.
+7. Inside the **In-Game Lobby**, each player chooses a skin and clicks **`Ready`**. Once everyone is ready, the Host clicks **`Continue`** or **`New Game`**.
+
+### Client updates
+On every launch the launcher checks the latest GitHub Release. When a new version is published, it prompts to download and deploy the updated client automatically.
 
 See [docs/INSTALL.md](docs/INSTALL.md) for detailed troubleshooting and player instructions.
 

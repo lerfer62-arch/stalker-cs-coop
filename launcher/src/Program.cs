@@ -4,6 +4,8 @@ using System.Threading;
 using System.Diagnostics;
 using System.Windows.Forms;
 using System.Runtime.InteropServices;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 
 namespace ClearSkyCoop.Launcher
 {
@@ -14,6 +16,34 @@ namespace ClearSkyCoop.Launcher
 
         [STAThread]
         public static int Main(string[] args)
+        {
+            // DiscordRPC.dll and Newtonsoft.Json.dll are embedded into this exe.
+            // Resolve them from resources so the launcher stays a single file.
+            AppDomain.CurrentDomain.AssemblyResolve += delegate(object sender, ResolveEventArgs e)
+            {
+                try
+                {
+                    string name = new AssemblyName(e.Name).Name;
+                    if (name == "DiscordRPC" || name == "Newtonsoft.Json")
+                    {
+                        using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(name + ".dll"))
+                        {
+                            if (stream == null) return null;
+                            byte[] data = new byte[stream.Length];
+                            stream.Read(data, 0, data.Length);
+                            return Assembly.Load(data);
+                        }
+                    }
+                }
+                catch { }
+                return null;
+            };
+
+            return Run(args);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static int Run(string[] args)
         {
             try
             {

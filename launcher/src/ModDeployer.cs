@@ -297,7 +297,46 @@ namespace ClearSkyCoop.Launcher
             }
         }
 
-        public static bool DeployMod(string gamePath, out string error)
+        public static string GetTargetBinDir(string gamePath)
+        {
+            string normPath = NormalizeGamePath(gamePath);
+            if (string.IsNullOrEmpty(normPath) || !Directory.Exists(normPath)) return normPath;
+
+            string fsgameCs = Path.Combine(normPath, "fsgame_cs.ltx");
+            string fsgame = Path.Combine(normPath, "fsgame.ltx");
+
+            // Enhanced Edition keeps the engine in the game root (fsgame_cs.ltx only)
+            if (File.Exists(fsgameCs) && !File.Exists(fsgame)) return normPath;
+
+            // Standard Clear Sky 1.5.10 keeps binaries in bin\ (we add an x64 subfolder)
+            if (Directory.Exists(Path.Combine(normPath, "bin")))
+                return Path.Combine(normPath, "bin", "x64");
+
+            return normPath;
+        }
+
+        public static void CopyEngineFiles(string sourceDir, string destinationDir)
+        {
+            DirectoryInfo dir = new DirectoryInfo(sourceDir);
+            if (!dir.Exists) return;
+
+            if (!Directory.Exists(destinationDir))
+                Directory.CreateDirectory(destinationDir);
+
+            foreach (FileInfo file in dir.GetFiles())
+            {
+                SafeCopyFile(file.FullName, Path.Combine(destinationDir, file.Name));
+            }
+
+            foreach (DirectoryInfo subDir in dir.GetDirectories())
+            {
+                // gamedata is deployed to the game root separately
+                if (string.Equals(subDir.Name, "gamedata", StringComparison.OrdinalIgnoreCase)) continue;
+                SafeCopyDirectory(subDir.FullName, Path.Combine(destinationDir, subDir.Name));
+            }
+        }
+
+        public static bool ConfigureGameFiles(string gamePath, out string error)
         {
             error = null;
             try
@@ -317,39 +356,7 @@ namespace ClearSkyCoop.Launcher
                     return false;
                 }
 
-                // Check for running game instances that lock files
-                try
-                {
-                    Process[] running = Process.GetProcessesByName("xrEngine");
-                    if (running != null && running.Length > 0)
-                    {
-                        error = "S.T.A.L.K.E.R.: Clear Sky (xrEngine.exe) is currently running.\nPlease close the game before installing or updating mod files.";
-                        return false;
-                    }
-                }
-                catch { }
-
-                string checkedLog;
-                string sourceBin = GetModSourceDir(out checkedLog);
-                if (string.IsNullOrEmpty(sourceBin))
-                {
-                    error = "Mod binaries (bin\\x64\\xrEngine.exe) not found in launcher distribution.\n\nChecked paths:\n" + checkedLog;
-                    return false;
-                }
-
-                // 1. Copy x64 binaries into <gamePath>\bin\x64
-                string targetBin = Path.Combine(normPath, @"bin\x64");
-                if (!Directory.Exists(Path.Combine(normPath, "bin")) && File.Exists(Path.Combine(normPath, "fsgame_cs.ltx"))) targetBin = normPath;
-                SafeCopyDirectory(sourceBin, targetBin);
-
-                // 2. Deploy gamedata scripts if available
-                string srcGamedata = GetGamedataSourceDir();
-                if (!string.IsNullOrEmpty(srcGamedata) && Directory.Exists(srcGamedata))
-                {
-                    SafeCopyDirectory(srcGamedata, Path.Combine(normPath, "gamedata"));
-                }
-
-                // 3. Configure fsgame.ltx to use local _appdata_ and allow loose gamedata
+                // Configure fsgame.ltx to use local _appdata_ and allow loose gamedata
                 try
                 {
                     FileAttributes fsAttrs = File.GetAttributes(fsgame);
@@ -408,7 +415,7 @@ namespace ClearSkyCoop.Launcher
                     return false;
                 }
 
-                // 4. Ensure _appdata_ directories exist
+                // Ensure _appdata_ directories exist
                 string appDataDir = Path.Combine(normPath, "_appdata_");
                 string logsDir = Path.Combine(appDataDir, "logs");
                 string savesDir = Path.Combine(appDataDir, "savedgames");
@@ -419,7 +426,7 @@ namespace ClearSkyCoop.Launcher
                 if (!Directory.Exists(savesDir)) Directory.CreateDirectory(savesDir);
                 if (!Directory.Exists(shotsDir)) Directory.CreateDirectory(shotsDir);
 
-                // 5. Ensure default user.ltx has rs_always_active 1 (prevents stalling on alt-tab)
+                // Ensure default user.ltx has rs_always_active 1 (prevents stalling on alt-tab)
                 try
                 {
                     string userLtx = Path.Combine(appDataDir, "user.ltx");
@@ -439,6 +446,67 @@ namespace ClearSkyCoop.Launcher
                 catch { }
 
                 return true;
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                return false;
+            }
+        }
+
+        public static bool DeployMod(string gamePath, out string error)
+        {
+            error = null;
+            try
+            {
+                string normPath = NormalizeGamePath(gamePath);
+                if (string.IsNullOrEmpty(normPath) || !Directory.Exists(normPath))
+                {
+                    error = "Game path does not exist:\n" + gamePath;
+                    return false;
+                }
+
+                string fsgame = Path.Combine(normPath, "fsgame.ltx");
+                if (!File.Exists(fsgame)) fsgame = Path.Combine(normPath, "fsgame_cs.ltx");
+                if (!File.Exists(fsgame))
+                {
+                    error = "Selected directory does not appear to be S.T.A.L.K.E.R.: Clear Sky.\n'fsgame.ltx' was not found in:\n" + normPath;
+                    return false;
+                }
+
+                // Check for running game instances that lock files
+                try
+                {
+                    Process[] running = Process.GetProcessesByName("xrEngine");
+                    if (running != null && running.Length > 0)
+                    {
+                        error = "S.T.A.L.K.E.R.: Clear Sky (xrEngine.exe) is currently running.\nPlease close the game before installing or updating mod files.";
+                        return false;
+                    }
+                }
+                catch { }
+
+                string checkedLog;
+                string sourceBin = GetModSourceDir(out checkedLog);
+                if (string.IsNullOrEmpty(sourceBin))
+                {
+                    error = "Mod binaries (xrEngine.exe) not found next to the launcher.\n\nUse 'Download & Deploy' to get them from GitHub.\n\nChecked paths:\n" + checkedLog;
+                    return false;
+                }
+
+                // 1. Copy engine binaries (x86_64 OpenXRay) into the game
+                string targetBin = GetTargetBinDir(normPath);
+                CopyEngineFiles(sourceBin, targetBin);
+
+                // 2. Deploy gamedata scripts if available
+                string srcGamedata = GetGamedataSourceDir();
+                if (!string.IsNullOrEmpty(srcGamedata) && Directory.Exists(srcGamedata))
+                {
+                    SafeCopyDirectory(srcGamedata, Path.Combine(normPath, "gamedata"));
+                }
+
+                // 3. Configure fsgame.ltx and appdata folders
+                return ConfigureGameFiles(normPath, out error);
             }
             catch (Exception ex)
             {

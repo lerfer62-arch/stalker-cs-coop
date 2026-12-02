@@ -42,6 +42,15 @@ Write-Host "==> Compiling ClearSkyCoopLauncher using $csc..."
 $sources = Get-ChildItem -Path $srcDir -Filter '*.cs' | ForEach-Object { $_.FullName }
 $targetType = if ($ConsoleMode) { 'exe' } else { 'winexe' }
 
+# Discord RPC libraries are embedded into the launcher (single-file distribution).
+$rpcDll = Join-Path $srcDir 'DiscordRPC.dll'
+if (-not (Test-Path $rpcDll)) { $rpcDll = 'C:\opencode\DiscordRPC.dll' }
+$jsonDll = Join-Path $srcDir 'Newtonsoft.Json.dll'
+if (-not (Test-Path $jsonDll)) { $jsonDll = 'C:\CustomRP\Newtonsoft.Json.dll' }
+
+if (-not (Test-Path $rpcDll)) { throw "DiscordRPC.dll not found (expected in launcher\src or C:\opencode)." }
+if (-not (Test-Path $jsonDll)) { throw "Newtonsoft.Json.dll not found (expected in launcher\src or C:\CustomRP)." }
+
 $cscArgs = @(
     "-target:$targetType",
     "-out:$outExe",
@@ -53,8 +62,17 @@ $cscArgs = @(
     "-r:System.Drawing.dll",
     "-r:System.IO.Compression.dll",
     "-r:System.IO.Compression.FileSystem.dll",
-    "-r:C:\opencode\DiscordRPC.dll"
-) + $sources
+    "-r:$rpcDll",
+    "-resource:$rpcDll,DiscordRPC.dll",
+    "-resource:$jsonDll,Newtonsoft.Json.dll"
+)
+
+$iconPath = Join-Path $srcDir 'icon.ico'
+if (Test-Path $iconPath) {
+    $cscArgs += "-win32icon:$iconPath"
+}
+
+$cscArgs += $sources
 
 & $csc @cscArgs
 

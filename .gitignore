@@ -43,4 +43,6 @@ launcher_config.ini
 *.obj
 *.log
 *.trace
-*.replaycoop-client.zip
+*.replay
+coop-client.zip
+/screenshots/
